@@ -8,7 +8,7 @@ Sub-aplikasi **Document** (`app/document/`) adalah modul pusat repositori berkas
 
 ### 🎯 Tujuan & Filosofi Fungsional
 1. **Bukan Personal Cloud Storage**: Sub-aplikasi ini **tidak ditujukan** sebagai cloud drive manual untuk unggah file/buat folder secara bebas oleh user.
-2. **Pusat Pengelolaan Berkas Terintegrasi**: Berfungsi sebagai repositori sentral untuk mengorganisir, memantau, mempratinjau, dan mengunduh berkas-berkas yang **sudah diunggah otomatis dari berbagai sub-aplikasi Flourish** (seperti modul Kurikulum, Presensi, Jurnal, Tatib, Konseling, dll).
+2. **Pusat Pengelolaan Berkas Terintegrasi**: Berfungsi sebagai repositori sentral untuk mengorganisir, memantau, mempratinjau, dan mengunduh berkas-berkas yang **sudah diunggah otomatis dari berbagai sub-aplikasi Flourish** (seperti modul Matrix, Presensi, Jurnal, Tatib, Konseling, dll).
 3. **Limitasi Kapasitas Penyimpanan**: Menampilkan kuota kapasitas drive per user/sekolah dengan tampilan ringkas dan elegan bergaya **Google Drive** (icon cloud, meter bar, dan informasi kuota terpakai).
 4. **Master Dokumen & Export Engine**: Menyediakan konfigurasi template dokumen (sertifikat, piagam, surat resmi) dengan visual PDF marking studio dan flow ekspor data dinamis.
 
@@ -193,7 +193,7 @@ Berikut fokus pengembangan lanjutan untuk modul Master Dokumen:
    - CRUD Master Dokumen (Tambah template baru, duplikasi template, arsipkan template).
    - Pengelompokan kategori template (*Sertifikat*, *Surat Resmi*, *Transkrip Nilai*, *Administrasi Guru*).
 3. **Data Source Integration**:
-   - Menghubungkan sumber data siswa / guru dari modul Kurikulum & Kesiswaan (bukan sekadar mock data).
+   - Menghubungkan sumber data siswa / guru dari modul Matrix & Kesiswaan (bukan sekadar mock data).
    - Fitur pemetaan kolom fleksibel (*custom field mapping*).
 4. **Engine Render & Download**:
    - Client-side PDF generation menggunakan `pdf-lib` untuk instan export.
