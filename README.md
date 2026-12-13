@@ -2,6 +2,10 @@
 
 Sub-aplikasi **Document** (`app/document/`) adalah modul pusat repositori berkas terintegrasi dan generator dokumen otomatis (*Document Template & Injection Engine*) untuk ekosistem sekolah digital **Flourish**.
 
+- **Kode Modul**: `document` (Label Launcher: **E-Dokumen**)
+- **Route Frontend**: `/document`, `/document/master-templates`, `/document/master-templates/editor`
+- **Status**: Frontend-First (Mock Data; siap masuk tahap integrasi backend sesuai seksi 5)
+
 ### 🎯 Tujuan & Filosofi Fungsional
 1. **Bukan Personal Cloud Storage**: Sub-aplikasi ini **tidak ditujukan** sebagai cloud drive manual untuk unggah file/buat folder secara bebas oleh user.
 2. **Pusat Pengelolaan Berkas Terintegrasi**: Berfungsi sebagai repositori sentral untuk mengorganisir, memantau, mempratinjau, dan mengunduh berkas-berkas yang **sudah diunggah otomatis dari berbagai sub-aplikasi Flourish** (seperti modul Kurikulum, Presensi, Jurnal, Tatib, Konseling, dll).
