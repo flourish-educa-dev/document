@@ -222,7 +222,7 @@ export const initialMasterTemplates: MasterDocumentTemplate[] = [
     datasetType: 'siswa',
     paperSize: 'A4',
     orientation: 'landscape',
-    blankPdfUrl: '/sample-blanko-sertifikat.svg',
+    blankPdfUrl: '/public/sample-blanko-sertifikat.svg',
     blankFileType: 'image',
     blankFileName: 'blanko-sertifikat-resmi.svg',
     blankFileSize: '18 KB',
