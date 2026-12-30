@@ -8,6 +8,11 @@ import {
   DownloadSimpleIcon,
   EyeIcon,
   FolderOpenIcon,
+  TrashIcon,
+  ArrowClockwiseIcon,
+  ArrowCounterClockwiseIcon,
+  CircleNotchIcon,
+  WarningCircleIcon,
 } from '@phosphor-icons/react';
 import { cn } from '@/externals/utils/fe';
 import { FileItem, FolderNode } from '../_components/types';
@@ -19,6 +24,9 @@ interface FileGridViewProps {
   onPreviewFile: (file: FileItem) => void;
   onDownloadFile: (file: FileItem) => void;
   onDeleteFile?: (fileId: string) => void;
+  onRetryFile?: (fileId: string) => void;
+  onRestoreFile?: (fileId: string) => void;
+  isTrashView?: boolean;
 }
 
 export default function FileGridView({
@@ -27,6 +35,10 @@ export default function FileGridView({
   onFolderClick,
   onPreviewFile,
   onDownloadFile,
+  onDeleteFile,
+  onRetryFile,
+  onRestoreFile,
+  isTrashView = false,
 }: FileGridViewProps) {
   const renderFileIcon = (ext: string) => {
     switch (ext) {
@@ -117,9 +129,39 @@ export default function FileGridView({
                     {renderFileIcon(file.extension)}
                   </div>
 
-                  <span className="text-[10px] text-slate-400 font-mono uppercase bg-slate-100 px-1.5 py-0.5 rounded">
-                    {file.extension}
-                  </span>
+                  <div className="flex items-center gap-1">
+                    {file.processingStatus && file.processingStatus !== 'completed' && (
+                      <span
+                        title={
+                          file.processingStatus === 'failed'
+                            ? file.processingError || 'Pemrosesan gagal'
+                            : 'Sedang diproses untuk pencarian AI'
+                        }
+                        className={cn(
+                          'inline-flex items-center gap-1 text-[9px] font-semibold px-1.5 py-0.5 rounded',
+                          file.processingStatus === 'failed'
+                            ? 'bg-rose-50 text-rose-600'
+                            : 'bg-amber-50 text-amber-700'
+                        )}
+                      >
+                        {file.processingStatus === 'failed' ? (
+                          <WarningCircleIcon size={10} weight="bold" />
+                        ) : (
+                          <CircleNotchIcon size={10} className="animate-spin" />
+                        )}
+                        <span>
+                          {file.processingStatus === 'failed'
+                            ? 'Gagal'
+                            : file.processingStatus === 'processing'
+                              ? 'Proses'
+                              : 'Antrean'}
+                        </span>
+                      </span>
+                    )}
+                    <span className="text-[10px] text-slate-400 font-mono uppercase bg-slate-100 px-1.5 py-0.5 rounded">
+                      {file.extension}
+                    </span>
+                  </div>
                 </div>
 
                 {/* Middle: File Name */}
@@ -137,6 +179,32 @@ export default function FileGridView({
                   <span>{file.sizeFormatted}</span>
 
                   <div className="flex items-center gap-0.5 opacity-80 group-hover:opacity-100 transition-opacity">
+                    {file.processingStatus === 'failed' && onRetryFile && !isTrashView && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onRetryFile(file.id);
+                        }}
+                        title="Proses Ulang (Retry)"
+                        className="w-7 h-7 rounded-lg flex items-center justify-center !bg-transparent text-amber-600 hover:text-amber-700 hover:!bg-amber-50 cursor-pointer transition-colors"
+                      >
+                        <ArrowClockwiseIcon size={14} weight="bold" />
+                      </button>
+                    )}
+                    {isTrashView && onRestoreFile && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onRestoreFile(file.id);
+                        }}
+                        title="Pulihkan Berkas"
+                        className="w-7 h-7 rounded-lg flex items-center justify-center !bg-transparent text-emerald-600 hover:!bg-emerald-50 cursor-pointer transition-colors"
+                      >
+                        <ArrowCounterClockwiseIcon size={14} weight="bold" />
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={(e) => {
@@ -159,6 +227,19 @@ export default function FileGridView({
                     >
                       <DownloadSimpleIcon size={15} weight="bold" />
                     </button>
+                    {onDeleteFile && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onDeleteFile(file.id);
+                        }}
+                        title={isTrashView ? 'Hapus Permanen' : 'Pindahkan ke Tempat Sampah'}
+                        className="w-7 h-7 rounded-lg flex items-center justify-center !bg-transparent text-slate-400 hover:text-rose-600 hover:!bg-rose-50 cursor-pointer transition-colors"
+                      >
+                        <TrashIcon size={14} weight="bold" />
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>

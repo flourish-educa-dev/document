@@ -7,6 +7,11 @@ import {
   FileIcon,
   DownloadSimpleIcon,
   EyeIcon,
+  TrashIcon,
+  ArrowClockwiseIcon,
+  ArrowCounterClockwiseIcon,
+  CircleNotchIcon,
+  WarningCircleIcon,
 } from '@phosphor-icons/react';
 import { cn } from '@/externals/utils/fe';
 import { FileItem } from '../_components/types';
@@ -16,6 +21,9 @@ interface FileListViewProps {
   onPreviewFile: (file: FileItem) => void;
   onDownloadFile: (file: FileItem) => void;
   onDeleteFile?: (fileId: string) => void;
+  onRetryFile?: (fileId: string) => void;
+  onRestoreFile?: (fileId: string) => void;
+  isTrashView?: boolean;
 }
 
 export default function FileListView({
@@ -23,6 +31,9 @@ export default function FileListView({
   onPreviewFile,
   onDownloadFile,
   onDeleteFile,
+  onRetryFile,
+  onRestoreFile,
+  isTrashView = false,
 }: FileListViewProps) {
   const renderFileIcon = (ext: string) => {
     switch (ext) {
@@ -63,6 +74,28 @@ export default function FileListView({
                     <span className="font-semibold text-slate-800 truncate group-hover:text-primary transition-colors">
                       {file.name}
                     </span>
+                    {file.processingStatus && file.processingStatus !== 'completed' && (
+                      <span
+                        title={file.processingError || 'Sedang diproses'}
+                        className={cn(
+                          'inline-flex items-center gap-1 text-[9px] font-semibold px-1.5 py-0.5 rounded shrink-0',
+                          file.processingStatus === 'failed'
+                            ? 'bg-rose-50 text-rose-600'
+                            : 'bg-amber-50 text-amber-700'
+                        )}
+                      >
+                        {file.processingStatus === 'failed' ? (
+                          <WarningCircleIcon size={10} weight="bold" />
+                        ) : (
+                          <CircleNotchIcon size={10} className="animate-spin" />
+                        )}
+                        {file.processingStatus === 'failed'
+                          ? 'Gagal'
+                          : file.processingStatus === 'processing'
+                            ? 'Diproses'
+                            : 'Antrean'}
+                      </span>
+                    )}
                   </div>
                 </td>
 
@@ -79,6 +112,24 @@ export default function FileListView({
                 {/* Actions */}
                 <td className="py-2.5 px-3 text-right" onClick={(e) => e.stopPropagation()}>
                   <div className="flex items-center justify-end gap-1">
+                    {file.processingStatus === 'failed' && onRetryFile && !isTrashView && (
+                      <button
+                        onClick={() => onRetryFile(file.id)}
+                        title="Proses Ulang"
+                        className="p-1 rounded hover:bg-amber-50 text-amber-600 transition-colors"
+                      >
+                        <ArrowClockwiseIcon size={14} weight="bold" />
+                      </button>
+                    )}
+                    {isTrashView && onRestoreFile && (
+                      <button
+                        onClick={() => onRestoreFile(file.id)}
+                        title="Pulihkan"
+                        className="p-1 rounded hover:bg-emerald-50 text-emerald-600 transition-colors"
+                      >
+                        <ArrowCounterClockwiseIcon size={14} weight="bold" />
+                      </button>
+                    )}
                     <button
                       onClick={() => onPreviewFile(file)}
                       title="Pratinjau"
@@ -93,6 +144,15 @@ export default function FileListView({
                     >
                       <DownloadSimpleIcon size={14} weight="bold" />
                     </button>
+                    {onDeleteFile && (
+                      <button
+                        onClick={() => onDeleteFile(file.id)}
+                        title={isTrashView ? 'Hapus Permanen' : 'Hapus'}
+                        className="p-1 rounded hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition-colors"
+                      >
+                        <TrashIcon size={14} weight="bold" />
+                      </button>
+                    )}
                   </div>
                 </td>
               </tr>

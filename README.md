@@ -4,7 +4,9 @@ Sub-aplikasi **Document** (`app/document/`) adalah modul pusat repositori berkas
 
 - **Kode Modul**: `document` (Label Launcher: **E-Dokumen**)
 - **Route Frontend**: `/document`, `/document/master-templates`, `/document/master-templates/editor`
-- **Status**: Frontend-First (Mock Data; siap masuk tahap integrasi backend sesuai seksi 5)
+- **API Backend**: `/document/api/*` (ElysiaJS + Bun + PostgreSQL + pgvector + PyMuPDF + RapidOCR + Qwen3 Lokal)
+- **Status**: Full-Stack Terintegrasi (Document Management, OCR Lokal, Hybrid Search, & AI RAG Chatbot)
+- **Panduan Deployment & Offline Setup**: Lihat [`DEPLOYMENT.md`](./DEPLOYMENT.md) dan [`.env.document.example`](./.env.document.example).
 
 ### 🎯 Tujuan & Filosofi Fungsional
 1. **Bukan Personal Cloud Storage**: Sub-aplikasi ini **tidak ditujukan** sebagai cloud drive manual untuk unggah file/buat folder secara bebas oleh user.
@@ -201,14 +203,30 @@ Berikut fokus pengembangan lanjutan untuk modul Master Dokumen:
 
 ---
 
-## 5. Panduan Transisi ke Backend (Strict FE-First)
+## 5. Integrasi Backend, Database, Pipeline AI & RBAC (Implemented)
 
-Saat user memberikan instruksi untuk integrasi backend:
-1. **Migrasi Database (`knex`)**:
-   - Tabel `document_folders` (id, parent_id, name, color, entity_id).
-   - Tabel `document_files` (id, folder_id, file_name, file_path, file_size, mime_type).
-   - Tabel `document_master_templates` (id, title, category, paper_size, orientation, blank_pdf_path, markings_json, entity_id).
-2. **Elysia Backend Controllers**:
-   - `DocumentFolderController.ts` & `DocumentFileController.ts`.
-   - `MasterTemplateController.ts` (CRUD skema marking).
-   - `DocumentExportController.ts` (batch injection & ZIP generator).
+### A. Database Schema (`document` schema — Knex Migrations)
+Migrasi berada di `app/document/_backend/databases/migrations/`:
+1. `20261230000001_enable_extensions_and_views.ts` — Ekstensi PostgreSQL `vector` (`pgvector`), `unaccent`, `pg_trgm`, serta single-table views `users`, `entities`, `roles`, `user_roles` dari `MATRIX_DB_SCHEMA`.
+2. `20261230000002_document_folders.ts` — Tabel `document_folders` (pohon direktori multi-tenant & visibilitas).
+3. `20261230000003_documents.ts` — Tabel `documents` (`id` UUID, `tenant_id`, `owner_id`, `folder_id`, `original_filename`, `storage_path`, `mime_type`, `file_size`, `checksum`, `page_count`, `category`, `tags`, `document_year`, `visibility`, `allowed_roles`, `allowed_user_ids`, `metadata`, `processing_status`, `processing_error`, `created_at`, `updated_at`, `deleted_at`).
+4. `20261230000004_document_chunks.ts` — Tabel `document_chunks` (`document_id`, `page_number`, `chunk_index`, `section_heading`, `extraction_method`, `token_count`, `content`, `embedding vector(1024)` + HNSW cosine index, `search_vector tsvector` + GIN index).
+5. `20261230000005_document_jobs.ts` — Tabel `document_jobs` (antrean job PostgreSQL `FOR UPDATE SKIP LOCKED` + partial unique index anti-duplikasi job aktif).
+
+### B. Endpoint API Elysia (`/document/api/*`)
+- `GET /document/api/health` — Health check DB, `pgvector`, storage, PyMuPDF/RapidOCR, Qwen3 8B & Qwen3-Embedding-0.6B, dan status antrean worker.
+- `GET /document/api/folders`, `POST /document/api/folders`, `DELETE /document/api/folders/:id` — Manajemen pohon folder & ringkasan kapasitas penyimpanan.
+- `GET /document/api/documents` — Daftar dokumen dengan paginasi, pencarian, filter metadata (`folder_id`, `category`, `processing_status`, `document_year`, `trashed`), dan filter RBAC.
+- `POST /document/api/documents/upload` — Upload PDF multipart (validasi MIME, ekstensi, magic bytes `%PDF-`, batas ukuran, SHA-256, penyimpanan UUID anti path-traversal, dan antrean pemrosesan asinkron).
+- `GET /document/api/documents/:id` — Detail dokumen, ringkasan chunk, dan job terakhir.
+- `GET /document/api/documents/:id/download` — Stream unduh atau pratinjau inline (`?inline=1`) file PDF asli tanpa modifikasi.
+- `DELETE /document/api/documents/:id` — Soft delete ke Tempat Sampah atau hard delete konsisten (`?permanent=true`: hapus DB + chunk + job lalu hapus file fisik).
+- `POST /document/api/documents/:id/restore` — Pulihkan dokumen dari Tempat Sampah.
+- `POST /document/api/documents/:id/retry` & `GET /document/api/documents/:id/jobs` — Retry aman & log riwayat job.
+- `GET|POST /document/api/search` — Hybrid Search (PostgreSQL Full-Text Search `indonesian` + `pgvector` cosine similarity + filter metadata + filter RBAC + RRF ranking).
+- `POST /document/api/chat` — RAG Chatbot lokal (Qwen3 8B query understanding -> Hybrid Retrieval ber-RBAC -> konteks `<DOCUMENT_DATA>` anti prompt-injection -> jawaban Bahasa Indonesia beserta sitasi dokumen & nomor halaman).
+
+### C. Keamanan & Hak Akses (`ca()` & Row-Level Access Control)
+- Seluruh endpoint memeriksa sesi login (`401`) dan izin modul (`canAccessSubApp('document')` / `canSearchDocumentsFromChatbot`).
+- Filter akses tingkat baris (`applyDocumentAccessFilter`) diterapkan **di level SQL** pada list, detail, download, FTS, vector search, hybrid search, dan RAG **sebelum** potongan teks dikirim ke Qwen3.
+- Integrasi juga terdaftar pada katalog `app/chatbot/_mappings/documentEndpoints.ts` agar `/chatbot` utama dapat mencari isi dokumen sesuai hak akses pengguna aktif.
