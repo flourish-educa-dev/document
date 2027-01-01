@@ -196,14 +196,15 @@ export default function FolderTreeSidebar({
     <aside className="w-72 bg-slate-50/90 backdrop-blur-md border-r border-slate-200/90 h-full flex flex-col justify-between shrink-0">
       {/* Top Header: Height h-14, Left = Back to Home, Center = E-Dokumen */}
       <div className="h-14 px-3 border-b border-slate-200/80 bg-white grid grid-cols-[auto_1fr_auto] items-center shrink-0">
-        <Link
+        <a
           href="/"
+          target="_top"
           title="Kembali ke Dashboard Utama"
           className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors"
           style={{ opacity: 0, pointerEvents: 'none' }} // <--- !!! emergency just for singeleton app
         >
           <ArrowLeftIcon size={18} weight="bold" />
-        </Link>
+        </a>
 
         <div className="text-center">
           <span className="text-sm font-bold text-slate-800 tracking-tight">
