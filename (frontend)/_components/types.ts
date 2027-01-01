@@ -3,16 +3,43 @@ export type ExplorerActiveTab = 'files' | 'master-templates';
 
 export interface FolderNode {
   id: string;
+  slug?: string | null;
   name: string;
   parentId: string | null;
   color?: string;
   children?: FolderNode[];
   itemCount: number;
+  sizeBytes?: number;
   sizeFormatted: string;
   updatedAt: string;
 }
 
 export type FileCategory = 'certificate' | 'document' | 'curriculum' | 'administration' | 'archive' | 'general';
+
+export type DocumentProcessingStatus = 'pending' | 'processing' | 'completed' | 'failed';
+export type DocumentVisibility = 'tenant' | 'role' | 'private';
+
+export interface StorageStats {
+  totalFiles: number;
+  trashCount: number;
+  usedBytes: number;
+  quotaBytes: number;
+  usedPercent: number;
+  usedFormatted: string;
+  quotaFormatted: string;
+}
+
+export interface DocumentChatSource {
+  source_number: number;
+  document_id: string;
+  original_filename: string;
+  page_number: number;
+  section_heading: string | null;
+  excerpt: string;
+  score: number;
+  preview_url: string;
+  download_url: string;
+}
 
 export interface FileItem {
   id: string;
@@ -21,13 +48,24 @@ export interface FileItem {
   mimeType: string;
   sizeBytes: number;
   sizeFormatted: string;
-  folderId: string;
+  folderId: string | null;
+  folderSlug?: string | null;
   category: FileCategory;
   isStarred?: boolean;
   tags: string[];
   uploadedBy: string;
   updatedAt: string;
   url?: string;
+  previewUrl?: string;
+  downloadUrl?: string;
+  checksum?: string;
+  pageCount?: number | null;
+  documentYear?: number | null;
+  visibility?: DocumentVisibility;
+  processingStatus?: DocumentProcessingStatus;
+  processingError?: string | null;
+  deletedAt?: string | null;
+  metadata?: Record<string, any>;
 }
 
 export type TagColumnType = 'field' | 'table';

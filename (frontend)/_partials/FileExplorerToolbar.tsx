@@ -7,6 +7,8 @@ import {
   ListBulletsIcon,
   CaretLeftIcon,
   CaretRightIcon,
+  UploadSimpleIcon,
+  FolderSimplePlusIcon,
 } from '@phosphor-icons/react';
 import { cn } from '@/externals/utils/fe';
 import { ViewMode, FolderNode } from '../_components/types';
@@ -22,6 +24,10 @@ interface FileExplorerToolbarProps {
   canGoForward?: boolean;
   onGoBack?: () => void;
   onGoForward?: () => void;
+  onUploadClick?: () => void;
+  onNewFolderClick?: () => void;
+  statusFilter?: string;
+  onStatusFilterChange?: (status: string) => void;
 }
 
 export default function FileExplorerToolbar({
@@ -35,6 +41,10 @@ export default function FileExplorerToolbar({
   canGoForward = false,
   onGoBack,
   onGoForward,
+  onUploadClick,
+  onNewFolderClick,
+  statusFilter = '',
+  onStatusFilterChange,
 }: FileExplorerToolbarProps) {
   const router = useRouter();
 
@@ -124,6 +134,22 @@ export default function FileExplorerToolbar({
           )}
         </div>
 
+        {/* Processing Status Filter */}
+        {specialView !== 'trash' && onStatusFilterChange && (
+          <select
+            value={statusFilter}
+            onChange={(e) => onStatusFilterChange(e.target.value)}
+            title="Filter status pemrosesan"
+            className="hidden md:block h-8 px-2 bg-slate-100/90 hover:bg-slate-100 text-[11px] font-medium text-slate-600 rounded-lg border border-transparent focus:border-primary/40 outline-hidden"
+          >
+            <option value="">Semua Status</option>
+            <option value="completed">Terindeks AI</option>
+            <option value="processing">Diproses</option>
+            <option value="pending">Antrean</option>
+            <option value="failed">Gagal</option>
+          </select>
+        )}
+
         {/* View Mode Switcher (Grid / List) */}
         <div className="flex items-center h-8 bg-slate-100 p-0.5 rounded-lg border border-slate-200/80">
           <button
@@ -151,6 +177,29 @@ export default function FileExplorerToolbar({
             <ListBulletsIcon size={16} weight={viewMode === 'list' ? 'bold' : 'regular'} />
           </button>
         </div>
+
+        {/* New Folder & Upload PDF */}
+        {specialView !== 'trash' && onNewFolderClick && (
+          <button
+            type="button"
+            onClick={onNewFolderClick}
+            title="Buat Folder Baru"
+            className="btn-flat !h-8 h-8 px-2.5 text-xs flex items-center gap-1"
+          >
+            <FolderSimplePlusIcon size={15} weight="bold" />
+            <span className="hidden lg:inline">Folder</span>
+          </button>
+        )}
+        {specialView !== 'trash' && onUploadClick && (
+          <button
+            type="button"
+            onClick={onUploadClick}
+            className="btn !h-8 h-8 text-xs px-3 flex items-center gap-1.5 shadow-xs"
+          >
+            <UploadSimpleIcon size={15} weight="bold" />
+            <span>Unggah PDF</span>
+          </button>
+        )}
       </div>
     </header>
   );

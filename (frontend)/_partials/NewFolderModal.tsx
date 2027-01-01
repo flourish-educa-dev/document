@@ -1,8 +1,9 @@
 'use client';
 
 import { useState } from 'react';
-import { FolderSimplePlusIcon, PaletteIcon } from '@phosphor-icons/react';
+import { FolderSimplePlusIcon, PaletteIcon, WarningCircleIcon } from '@phosphor-icons/react';
 import Modal from '@/externals/components/popups/Modal';
+import { api } from '@/externals/utils/fe';
 import { FolderNode } from '../_components/types';
 
 interface NewFolderModalProps {
@@ -20,41 +21,54 @@ export default function NewFolderModal({
 }: NewFolderModalProps) {
   const [folderName, setFolderName] = useState('');
   const [color, setColor] = useState('#0284c7');
+  const [isSaving, setIsSaving] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const presetColors = [
-    '#0284c7', // Sky
-    '#4f46e5', // Indigo
-    '#059669', // Emerald
-    '#d97706', // Amber
-    '#e11d48', // Rose
-    '#7c3aed', // Violet
-    '#0891b2', // Cyan
+    '#0284c7',
+    '#4f46e5',
+    '#059669',
+    '#d97706',
+    '#e11d48',
+    '#7c3aed',
+    '#0891b2',
   ];
 
   if (!show) return null;
 
-  const handleCreate = () => {
+  const handleCreate = async () => {
     if (!folderName.trim()) return;
+    setIsSaving(true);
+    setErrorMsg(null);
 
-    const newFolder: FolderNode = {
-      id: `f-${Date.now()}`,
-      name: folderName.trim(),
-      parentId: currentFolderId || 'f-root',
-      color,
-      itemCount: 0,
-      sizeFormatted: '0 KB',
-      updatedAt: '2026-09-03',
-    };
-
-    onCreateFolder(newFolder);
-    setFolderName('');
-    onClose();
+    try {
+      const res = await api({
+        url: '/document/api/folders',
+        method: 'POST',
+        body: {
+          name: folderName.trim(),
+          parent_id: currentFolderId && currentFolderId !== 'trash' ? currentFolderId : undefined,
+          color,
+        },
+      });
+      const payload = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(payload?.message || 'Gagal membuat folder.');
+      }
+      onCreateFolder(payload.data);
+      setFolderName('');
+      onClose();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Gagal membuat folder.');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
     <Modal
       show={show}
-      toHide={onClose}
+      toHide={() => !isSaving && onClose()}
       className="max-w-md"
       title={
         <div className="flex items-center gap-2">
@@ -64,15 +78,23 @@ export default function NewFolderModal({
       }
     >
       <div className="p-4 space-y-4">
+        {errorMsg && (
+          <div className="flex items-start gap-2 p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs">
+            <WarningCircleIcon size={15} className="shrink-0 mt-0.5" weight="bold" />
+            <span>{errorMsg}</span>
+          </div>
+        )}
+
         <div>
           <label className="block text-[11px] font-bold text-slate-700 mb-1">
             Nama Folder
           </label>
           <input
             type="text"
-            placeholder="Contoh: Modul Ajar 2026"
+            placeholder="Contoh: Laporan Kegiatan OSIS"
             value={folderName}
             onChange={(e) => setFolderName(e.target.value)}
+            disabled={isSaving}
             className="w-full text-xs px-3 py-2 border border-slate-200 rounded-lg outline-hidden focus:border-primary transition-all bg-white"
             autoFocus
           />
@@ -102,17 +124,18 @@ export default function NewFolderModal({
           <button
             type="button"
             onClick={onClose}
+            disabled={isSaving}
             className="btn-flat text-xs py-1.5 px-3.5"
           >
             Batal
           </button>
           <button
             type="button"
-            onClick={handleCreate}
-            disabled={!folderName.trim()}
+            onClick={() => void handleCreate()}
+            disabled={!folderName.trim() || isSaving}
             className="btn text-xs py-1.5 px-4"
           >
-            Simpan Folder
+            {isSaving ? 'Menyimpan...' : 'Simpan Folder'}
           </button>
         </div>
       </div>

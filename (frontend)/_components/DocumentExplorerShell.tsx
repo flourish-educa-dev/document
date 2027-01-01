@@ -1,37 +1,42 @@
 'use client';
 
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useCallback } from 'react';
 import { useRouter, useSearchParams, usePathname } from 'next/navigation';
 import Link from 'next/link';
 import {
   PlusIcon,
-  UploadSimpleIcon,
   MagnifyingGlassIcon,
   CaretLeftIcon,
   CaretRightIcon,
+  ArrowClockwiseIcon,
+  CircleNotchIcon,
+  WarningCircleIcon,
 } from '@phosphor-icons/react';
 import FolderTreeSidebar from './FolderTreeSidebar';
 import FileExplorerToolbar from '../_partials/FileExplorerToolbar';
 import FileGridView from '../_partials/FileGridView';
 import FileListView from '../_partials/FileListView';
 import FilePreviewModal from '../_partials/FilePreviewModal';
+import UploadFileModal, { mapApiDocToFileItem } from '../_partials/UploadFileModal';
+import NewFolderModal from '../_partials/NewFolderModal';
+import DocumentAiAssistant from '../_partials/DocumentAiAssistant';
 import MasterTemplateGrid from '../master-templates/_partials/MasterTemplateGrid';
 import DocumentPrintPreviewModal from './DocumentPrintPreviewModal';
 import Confirm from '@/externals/components/popups/Confirm';
 import {
+  DocumentChatSource,
   FolderNode,
   FileItem,
   MasterDocumentTemplate,
+  StorageStats,
   ViewMode,
 } from './types';
 import {
-  initialFolders,
-  initialFiles,
   getMasterTemplates,
   deleteMasterTemplateFromStorage,
 } from './documentMockData';
 import { toast } from 'react-toastify';
-import { cn } from '@/externals/utils/fe';
+import { api, cn } from '@/externals/utils/fe';
 
 interface DocumentExplorerShellProps {
   initialView?: 'files' | 'master-templates';
@@ -52,14 +57,25 @@ export default function DocumentExplorerShell({
     return 'files';
   });
 
-  // State for directories and files
-  const [folders, setFolders] = useState<FolderNode[]>(initialFolders);
-  const [files, setFiles] = useState<FileItem[]>(initialFiles);
+  // Backend-driven state for directories, files, storage, and pagination
+  const [folders, setFolders] = useState<FolderNode[]>([]);
+  const [storageStats, setStorageStats] = useState<StorageStats | null>(null);
+  const [files, setFiles] = useState<FileItem[]>([]);
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState({ total: 0, page: 1, per_page: 50, last_page: 1 });
+  const [isLoadingFiles, setIsLoadingFiles] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
   const [masterTemplates, setMasterTemplates] = useState<MasterDocumentTemplate[]>(() =>
     getMasterTemplates()
   );
 
-  // Sync state on URL pathname and search parameters change (supports new tab and link clicks)
+  // Active folder / special filter
+  const [activeFolderId, setActiveFolderId] = useState<string | null>(() => {
+    return searchParams.get('folder') || null;
+  });
+
+  // Sync state on URL pathname and search parameters change
   useEffect(() => {
     setMasterTemplates(getMasterTemplates());
     if (pathname.includes('master-templates')) {
@@ -67,25 +83,132 @@ export default function DocumentExplorerShell({
     } else {
       setActiveView('files');
       setActiveFolderId(searchParams.get('folder') || null);
+      setPage(1);
     }
   }, [pathname, searchParams]);
-
-  // Active folder / special filter
-  const [activeFolderId, setActiveFolderId] = useState<string | null>(() => {
-    return searchParams.get('folder') || null;
-  });
 
   // File explorer UI states
   const [fileViewMode, setFileViewMode] = useState<ViewMode>('grid');
   const [fileSearchQuery, setFileSearchQuery] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
   const [previewingFile, setPreviewingFile] = useState<FileItem | null>(null);
+  const [previewInitialPage, setPreviewInitialPage] = useState<number | null>(null);
   const [deletingFileId, setDeletingFileId] = useState<string | null>(null);
+  const [showUploadModal, setShowUploadModal] = useState(false);
+  const [showNewFolderModal, setShowNewFolderModal] = useState(false);
 
   // Master templates UI states
   const [templateSearchQuery, setTemplateSearchQuery] = useState('');
   const [exportingTemplate, setExportingTemplate] = useState<MasterDocumentTemplate | null>(null);
   const [showExportDrawer, setShowExportDrawer] = useState(false);
   const [deletingTemplateId, setDeletingTemplateId] = useState<string | null>(null);
+
+  // Debounce search input
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(fileSearchQuery.trim());
+      setPage(1);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [fileSearchQuery]);
+
+  // Fetch folder tree & storage stats from backend
+  const fetchFolders = useCallback(async () => {
+    try {
+      const res = await api({ url: '/document/api/folders' });
+      if (!res.ok) return;
+      const json = await res.json();
+      if (Array.isArray(json?.data)) {
+        setFolders(json.data);
+      }
+      if (json?.storage) {
+        setStorageStats(json.storage);
+      }
+    } catch {
+      // handled alongside documents fetch
+    }
+  }, []);
+
+  // Fetch documents from backend with folder, search, status, and pagination
+  const fetchDocuments = useCallback(
+    async (silent = false) => {
+      if (!silent) {
+        setIsLoadingFiles(true);
+        setLoadError(null);
+      }
+      try {
+        const params = new URLSearchParams();
+        params.set('page', String(page));
+        params.set('per_page', '50');
+        if (activeFolderId === 'trash') {
+          params.set('trashed', 'true');
+        } else if (activeFolderId) {
+          params.set('folder_id', activeFolderId);
+        }
+        if (debouncedSearch) {
+          params.set('search', debouncedSearch);
+        }
+        if (statusFilter && activeFolderId !== 'trash') {
+          params.set('processing_status', statusFilter);
+        }
+
+        const res = await api({ url: `/document/api/documents?${params.toString()}` });
+        const json = await res.json().catch(() => null);
+        if (!res.ok) {
+          throw new Error(json?.message || `Gagal memuat dokumen (${res.status})`);
+        }
+
+        const items = Array.isArray(json?.data)
+          ? json.data.map(mapApiDocToFileItem)
+          : [];
+        setFiles(items);
+        if (json?.paginate) {
+          setPagination(json.paginate);
+        }
+        // Keep previewing file fresh if open
+        setPreviewingFile((curr) => {
+          if (!curr) return null;
+          return items.find((it: FileItem) => it.id === curr.id) ?? curr;
+        });
+      } catch (err) {
+        if (!silent) {
+          setLoadError(
+            err instanceof Error ? err.message : 'Gagal memuat daftar dokumen.'
+          );
+        }
+      } finally {
+        if (!silent) {
+          setIsLoadingFiles(false);
+        }
+      }
+    },
+    [activeFolderId, debouncedSearch, page, statusFilter]
+  );
+
+  useEffect(() => {
+    if (activeView !== 'files') return;
+    void fetchFolders();
+    void fetchDocuments(false);
+  }, [activeView, fetchFolders, fetchDocuments]);
+
+  // Poll automatically while any file is pending/processing
+  const hasInFlightProcessing = useMemo(
+    () =>
+      files.some(
+        (f) => f.processingStatus === 'pending' || f.processingStatus === 'processing'
+      ),
+    [files]
+  );
+
+  useEffect(() => {
+    if (!hasInFlightProcessing || activeView !== 'files') return;
+    const interval = window.setInterval(() => {
+      void fetchDocuments(true);
+      void fetchFolders();
+    }, 3000);
+    return () => window.clearInterval(interval);
+  }, [hasInFlightProcessing, activeView, fetchDocuments, fetchFolders]);
 
   // Navigation history tracking for Finder-style Back & Forward
   const [navHistory, setNavHistory] = useState<string[]>(() => {
@@ -155,20 +278,10 @@ export default function DocumentExplorerShell({
     }
   };
 
-  // Sync route and history query params
-  useEffect(() => {
-    if (pathname.includes('master-templates')) {
-      setActiveView('master-templates');
-    } else {
-      setActiveView('files');
-      setActiveFolderId(searchParams.get('folder') || null);
-    }
-  }, [pathname, searchParams]);
-
-  // Find active folder node
+  // Find active folder node by UUID or slug
   const findFolderRecursive = (nodes: FolderNode[], id: string): FolderNode | null => {
     for (const node of nodes) {
-      if (node.id === id) return node;
+      if (node.id === id || node.slug === id) return node;
       if (node.children) {
         const found = findFolderRecursive(node.children, id);
         if (found) return found;
@@ -184,38 +297,17 @@ export default function DocumentExplorerShell({
     return findFolderRecursive(folders, activeFolderId);
   }, [folders, activeFolderId]);
 
-  // Subfolders of active folder
+  // Subfolders of active folder (hidden during search or trash)
   const currentSubFolders = useMemo(() => {
+    if (activeFolderId === 'trash' || debouncedSearch) return [];
     if (!activeFolderId) {
-      // Return top-level root folders
       return folders[0]?.children || [];
     }
     if (currentFolderNode?.children) {
       return currentFolderNode.children;
     }
     return [];
-  }, [folders, activeFolderId, currentFolderNode]);
-
-  // Filtered files for active folder
-  const currentFiles = useMemo(() => {
-    return files.filter((f) => {
-      // Special view: trash
-      if (activeFolderId === 'trash') return false;
-
-      // Folder filter
-      if (activeFolderId && f.folderId !== activeFolderId) return false;
-
-      // Search query filter
-      if (fileSearchQuery) {
-        const q = fileSearchQuery.toLowerCase();
-        return (
-          f.name.toLowerCase().includes(q) ||
-          f.tags.some((t) => t.toLowerCase().includes(q))
-        );
-      }
-      return true;
-    });
-  }, [files, activeFolderId, fileSearchQuery]);
+  }, [folders, activeFolderId, currentFolderNode, debouncedSearch]);
 
   // Filtered master templates
   const filteredTemplates = useMemo(() => {
@@ -236,24 +328,108 @@ export default function DocumentExplorerShell({
     setDeletingFileId(fileId);
   };
 
-  const confirmDeleteFile = () => {
+  const confirmDeleteFile = async () => {
     if (!deletingFileId) return;
-    setFiles((prev) => prev.filter((f) => f.id !== deletingFileId));
-    toast.success('Berkas berhasil dihapus dari direktori.');
-    setDeletingFileId(null);
+    const isPermanent = activeFolderId === 'trash';
+    try {
+      const url = `/document/api/documents/${deletingFileId}${isPermanent ? '?permanent=true' : ''}`;
+      const res = await api({ url, method: 'DELETE' });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(json?.message || 'Gagal menghapus berkas.');
+      }
+      toast.success(
+        json?.message ||
+          (isPermanent
+            ? 'Berkas dihapus secara permanen.'
+            : 'Berkas dipindahkan ke Tempat Sampah.')
+      );
+      setFiles((prev) => prev.filter((f) => f.id !== deletingFileId));
+      void fetchFolders();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Gagal menghapus berkas.');
+    } finally {
+      setDeletingFileId(null);
+    }
+  };
+
+  const handleRestoreFile = async (fileId: string) => {
+    try {
+      const res = await api({
+        url: `/document/api/documents/${fileId}/restore`,
+        method: 'POST',
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(json?.message || 'Gagal memulihkan berkas.');
+      toast.success(json?.message || 'Berkas berhasil dipulihkan.');
+      setFiles((prev) => prev.filter((f) => f.id !== fileId));
+      void fetchFolders();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Gagal memulihkan berkas.');
+    }
+  };
+
+  const handleRetryProcessing = async (fileId: string) => {
+    try {
+      const res = await api({
+        url: `/document/api/documents/${fileId}/retry`,
+        method: 'POST',
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(json?.message || 'Gagal memproses ulang dokumen.');
+      toast.info(json?.message || 'Dokumen dijadwalkan untuk diproses ulang.');
+      void fetchDocuments(true);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Gagal menjadwalkan ulang proses.');
+    }
   };
 
   const handleDownloadFile = (file: FileItem) => {
-    const blob = new Blob([`Simulasi Berkas Dokumen: ${file.name}`], { type: file.mimeType });
-    const url = URL.createObjectURL(blob);
+    const targetUrl = file.downloadUrl || `/document/api/documents/${file.id}/download`;
     const a = document.createElement('a');
-    a.href = url;
+    a.href = targetUrl;
     a.download = file.name;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-    URL.revokeObjectURL(url);
     toast.success(`Mengunduh ${file.name}...`);
+  };
+
+  const handleOpenSourceCitation = async (source: DocumentChatSource) => {
+    const existing = files.find((f) => f.id === source.document_id);
+    if (existing) {
+      setPreviewInitialPage(source.page_number);
+      setPreviewingFile(existing);
+      return;
+    }
+    try {
+      const res = await api({ url: `/document/api/documents/${source.document_id}` });
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.data) {
+        setPreviewInitialPage(source.page_number);
+        setPreviewingFile(mapApiDocToFileItem(json.data));
+        return;
+      }
+    } catch {
+      // fallback minimal preview object
+    }
+    setPreviewInitialPage(source.page_number);
+    setPreviewingFile({
+      id: source.document_id,
+      name: source.original_filename,
+      extension: 'pdf',
+      mimeType: 'application/pdf',
+      sizeBytes: 0,
+      sizeFormatted: '-',
+      folderId: null,
+      category: 'document',
+      tags: [],
+      uploadedBy: '-',
+      updatedAt: '-',
+      previewUrl: source.preview_url,
+      downloadUrl: source.download_url,
+      processingStatus: 'completed',
+    });
   };
 
   // Master Template Actions
@@ -291,6 +467,7 @@ export default function DocumentExplorerShell({
         onSelectFolder={handleSelectFolder}
         isMasterTemplateActive={activeView === 'master-templates'}
         onSelectMasterTemplates={handleSelectMasterTemplates}
+        storage={storageStats}
       />
 
       {/* RIGHT PANEL: Dynamic Main Workspace */}
@@ -309,34 +486,101 @@ export default function DocumentExplorerShell({
               canGoForward={canGoForward}
               onGoBack={handleGoBack}
               onGoForward={handleGoForward}
+              onUploadClick={() => setShowUploadModal(true)}
+              onNewFolderClick={() => setShowNewFolderModal(true)}
+              statusFilter={statusFilter}
+              onStatusFilterChange={(val) => {
+                setStatusFilter(val);
+                setPage(1);
+              }}
             />
 
-            <div className="flex-1 overflow-hidden bg-slate-50/50">
-              {fileViewMode === 'grid' ? (
-                <FileGridView
-                  files={currentFiles}
-                  subFolders={currentSubFolders}
-                  onFolderClick={handleSelectFolder}
-                  onPreviewFile={(f) => setPreviewingFile(f)}
-                  onDownloadFile={handleDownloadFile}
-                  onDeleteFile={handleDeleteFile}
-                />
+            <div className="flex-1 overflow-hidden bg-slate-50/50 flex flex-col">
+              {loadError ? (
+                <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
+                  <WarningCircleIcon size={36} className="text-rose-500 mb-2" weight="duotone" />
+                  <h4 className="text-sm font-bold text-slate-700">Gagal Memuat Dokumen</h4>
+                  <p className="text-xs text-slate-500 max-w-sm mt-1">{loadError}</p>
+                  <button
+                    type="button"
+                    onClick={() => void fetchDocuments(false)}
+                    className="btn mt-4 text-xs h-8 px-4 flex items-center gap-1.5"
+                  >
+                    <ArrowClockwiseIcon size={14} weight="bold" />
+                    <span>Coba Lagi</span>
+                  </button>
+                </div>
+              ) : isLoadingFiles ? (
+                <div className="flex-1 flex flex-col items-center justify-center text-slate-400 gap-2">
+                  <CircleNotchIcon size={28} className="animate-spin text-primary" />
+                  <span className="text-xs font-medium">Memuat berkas dokumen...</span>
+                </div>
               ) : (
-                <FileListView
-                  files={currentFiles}
-                  onPreviewFile={(f) => setPreviewingFile(f)}
-                  onDownloadFile={handleDownloadFile}
-                  onDeleteFile={handleDeleteFile}
-                />
+                <div className="flex-1 overflow-hidden">
+                  {fileViewMode === 'grid' ? (
+                    <FileGridView
+                      files={files}
+                      subFolders={currentSubFolders}
+                      onFolderClick={handleSelectFolder}
+                      onPreviewFile={(f) => {
+                        setPreviewInitialPage(null);
+                        setPreviewingFile(f);
+                      }}
+                      onDownloadFile={handleDownloadFile}
+                      onDeleteFile={handleDeleteFile}
+                      onRetryFile={handleRetryProcessing}
+                      onRestoreFile={handleRestoreFile}
+                      isTrashView={activeFolderId === 'trash'}
+                    />
+                  ) : (
+                    <FileListView
+                      files={files}
+                      onPreviewFile={(f) => {
+                        setPreviewInitialPage(null);
+                        setPreviewingFile(f);
+                      }}
+                      onDownloadFile={handleDownloadFile}
+                      onDeleteFile={handleDeleteFile}
+                      onRetryFile={handleRetryProcessing}
+                      onRestoreFile={handleRestoreFile}
+                      isTrashView={activeFolderId === 'trash'}
+                    />
+                  )}
+                </div>
+              )}
+
+              {/* Pagination Footer (when > 1 page) */}
+              {!isLoadingFiles && !loadError && pagination.last_page > 1 && (
+                <div className="px-5 py-2.5 border-t border-slate-200/80 bg-white flex items-center justify-between text-xs text-slate-500 shrink-0">
+                  <span>
+                    Menampilkan halaman {pagination.page} dari {pagination.last_page} ({pagination.total} berkas)
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={page <= 1}
+                      onClick={() => setPage((p) => Math.max(1, p - 1))}
+                      className="btn-flat !h-7 px-2.5 text-xs"
+                    >
+                      Sebelumnya
+                    </button>
+                    <button
+                      type="button"
+                      disabled={page >= pagination.last_page}
+                      onClick={() => setPage((p) => Math.min(pagination.last_page, p + 1))}
+                      className="btn-flat !h-7 px-2.5 text-xs"
+                    >
+                      Berikutnya
+                    </button>
+                  </div>
+                </div>
               )}
             </div>
           </>
         ) : (
           /* ================= MODE B: MASTER DOKUMEN ================= */
           <>
-            {/* Top Toolbar for Master Documents: Exactly height h-14 to match sidebar */}
             <header className="h-14 px-4 border-b border-slate-200/90 bg-white/90 backdrop-blur-md flex items-center justify-between gap-3 shrink-0">
-              {/* Finder Navigation: Back & Next buttons + Master Dokumen Title (without icon) */}
               <div className="flex items-center gap-2 min-w-0">
                 <div className="flex items-center gap-1 shrink-0 mr-1">
                   <button
@@ -374,9 +618,7 @@ export default function DocumentExplorerShell({
                 </span>
               </div>
 
-              {/* Actions & Filters */}
               <div className="flex items-center gap-2.5">
-                {/* Search */}
                 <div className="relative w-52 sm:w-64 h-8">
                   <MagnifyingGlassIcon
                     size={14}
@@ -391,7 +633,6 @@ export default function DocumentExplorerShell({
                   />
                 </div>
 
-                {/* Create New Master Template */}
                 <Link
                   href="/document/master-templates/editor"
                   className="btn !h-8 h-8 text-xs px-3.5 flex items-center gap-1.5 shadow-xs"
@@ -402,7 +643,6 @@ export default function DocumentExplorerShell({
               </div>
             </header>
 
-            {/* Master Template Grid Area */}
             <div className="flex-1 overflow-hidden bg-slate-50/50">
               <MasterTemplateGrid
                 templates={filteredTemplates}
@@ -416,12 +656,47 @@ export default function DocumentExplorerShell({
         )}
       </main>
 
+      {/* FLOATING LOCAL AI DOCUMENT CHATBOT */}
+      {activeView === 'files' && (
+        <DocumentAiAssistant
+          activeFolderId={activeFolderId}
+          onOpenSourceDocument={(src) => void handleOpenSourceCitation(src)}
+        />
+      )}
+
       {/* MODALS & DRAWERS */}
+      <UploadFileModal
+        show={showUploadModal}
+        onClose={() => setShowUploadModal(false)}
+        folders={folders}
+        currentFolderId={activeFolderId}
+        onUploadSuccess={(newFile) => {
+          toast.success(`${newFile.name} berhasil diunggah & mulai diproses AI lokal.`);
+          void fetchDocuments(true);
+          void fetchFolders();
+        }}
+      />
+
+      <NewFolderModal
+        show={showNewFolderModal}
+        onClose={() => setShowNewFolderModal(false)}
+        currentFolderId={activeFolderId}
+        onCreateFolder={() => {
+          toast.success('Folder baru berhasil dibuat.');
+          void fetchFolders();
+        }}
+      />
+
       <FilePreviewModal
         show={Boolean(previewingFile)}
-        onClose={() => setPreviewingFile(null)}
+        onClose={() => {
+          setPreviewingFile(null);
+          setPreviewInitialPage(null);
+        }}
         file={previewingFile}
+        initialPage={previewInitialPage}
         onDownload={handleDownloadFile}
+        onRetry={(id) => void handleRetryProcessing(id)}
       />
 
       {Boolean(showExportDrawer && exportingTemplate) && (
@@ -439,8 +714,12 @@ export default function DocumentExplorerShell({
       <Confirm
         show={Boolean(deletingFileId)}
         toHide={() => setDeletingFileId(null)}
-        question="Apakah Anda yakin ingin menghapus berkas ini dari direktori?"
-        onApproved={confirmDeleteFile}
+        question={
+          activeFolderId === 'trash'
+            ? 'Apakah Anda yakin ingin menghapus berkas ini secara permanen beserta file fisiknya?'
+            : 'Apakah Anda yakin ingin memindahkan berkas ini ke Tempat Sampah?'
+        }
+        onApproved={() => void confirmDeleteFile()}
       />
 
       {/* Delete Master Template Confirm */}

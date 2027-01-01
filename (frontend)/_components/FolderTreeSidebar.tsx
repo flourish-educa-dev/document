@@ -13,7 +13,7 @@ import {
   CloudIcon,
 } from '@phosphor-icons/react';
 import { cn } from '@/externals/utils/fe';
-import { FolderNode } from './types';
+import { FolderNode, StorageStats } from './types';
 
 interface FolderTreeSidebarProps {
   folders: FolderNode[];
@@ -21,6 +21,7 @@ interface FolderTreeSidebarProps {
   onSelectFolder: (folderId: string | null) => void;
   isMasterTemplateActive: boolean;
   onSelectMasterTemplates: () => void;
+  storage?: StorageStats | null;
 }
 
 export default function FolderTreeSidebar({
@@ -29,13 +30,22 @@ export default function FolderTreeSidebar({
   onSelectFolder,
   isMasterTemplateActive,
   onSelectMasterTemplates,
+  storage,
 }: FolderTreeSidebarProps) {
-  // Store expanded state of folder IDs
+  // Store expanded state of folder IDs (default expanded for root & top categories)
   const [expandedFolderIds, setExpandedFolderIds] = useState<Record<string, boolean>>({
     'f-root': true,
     'f-kurikulum': true,
     'f-kesiswaan': true,
   });
+
+  const isFolderExpanded = (folder: FolderNode, level: number) => {
+    if (folder.id in expandedFolderIds) return expandedFolderIds[folder.id];
+    if (folder.slug && folder.slug in expandedFolderIds) {
+      return expandedFolderIds[folder.slug];
+    }
+    return level <= 1;
+  };
 
   const toggleExpand = (folderId: string, e: React.MouseEvent) => {
     e.preventDefault();
@@ -55,9 +65,12 @@ export default function FolderTreeSidebar({
     isLast: boolean = false
   ) => {
     const isRoot = level === 0;
-    const isExpanded = !!expandedFolderIds[folder.id];
+    const isExpanded = isFolderExpanded(folder, level);
     const hasChildren = Boolean(folder.children && folder.children.length > 0);
-    const isSelected = !isMasterTemplateActive && activeFolderId === folder.id;
+    const isSelected =
+      !isMasterTemplateActive &&
+      (activeFolderId === folder.id ||
+        (Boolean(folder.slug) && activeFolderId === folder.slug));
 
     if (isRoot) {
       return (
@@ -84,7 +97,7 @@ export default function FolderTreeSidebar({
 
             {/* Folder Name */}
             <span className="truncate flex-1 text-left">
-              {folder.id === 'f-root' ? 'Semua Berkas' : folder.name}
+              {folder.id === 'f-root' || folder.slug === 'f-root' ? 'Semua Berkas' : folder.name}
             </span>
 
             {/* Caret expander placed at the right side */}
@@ -291,13 +304,15 @@ export default function FolderTreeSidebar({
 
             <div className="w-full h-1.5 bg-slate-200/80 rounded-full overflow-hidden">
               <div
-                className="h-full bg-blue-600 rounded-full"
-                style={{ width: '36.8%' }}
+                className="h-full bg-blue-600 rounded-full transition-all duration-300"
+                style={{ width: `${Math.min(100, Math.max(storage?.usedPercent ?? 0, storage && storage.usedBytes > 0 ? 2 : 0))}%` }}
               />
             </div>
 
             <div className="text-[11px] text-slate-400 leading-tight">
-              18.4 GB dari 50 GB terpakai
+              {storage
+                ? `${storage.usedFormatted} dari ${storage.quotaFormatted} terpakai`
+                : '0 Bytes dari 50 GB terpakai'}
             </div>
           </div>
         </div>
