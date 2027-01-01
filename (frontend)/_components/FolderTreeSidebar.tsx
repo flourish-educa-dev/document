@@ -12,7 +12,7 @@ import {
   ArrowLeftIcon,
   CloudIcon,
 } from '@phosphor-icons/react';
-import { cn } from '@/externals/utils/fe';
+import { cn, getHomeUrl } from '@/externals/utils/fe';
 import { FolderNode, StorageStats } from './types';
 
 interface FolderTreeSidebarProps {
@@ -210,7 +210,7 @@ export default function FolderTreeSidebar({
       {/* Top Header: Height h-14, Left = Back to Home, Center = E-Dokumen */}
       <div className="h-14 px-3 border-b border-slate-200/80 bg-white grid grid-cols-[auto_1fr_auto] items-center shrink-0">
         <a
-          href={typeof window !== 'undefined' ? (window.top?.location.origin ?? '/') : '/'}
+          href={getHomeUrl()}
           target="_top"
           suppressHydrationWarning
           title="Kembali ke Dashboard Utama"
