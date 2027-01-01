@@ -210,8 +210,9 @@ export default function FolderTreeSidebar({
       {/* Top Header: Height h-14, Left = Back to Home, Center = E-Dokumen */}
       <div className="h-14 px-3 border-b border-slate-200/80 bg-white grid grid-cols-[auto_1fr_auto] items-center shrink-0">
         <a
-          href="/"
+          href={typeof window !== 'undefined' ? (window.top?.location.origin ?? '/') : '/'}
           target="_top"
+          suppressHydrationWarning
           title="Kembali ke Dashboard Utama"
           className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors"
           style={{ opacity: 0, pointerEvents: 'none' }} // <--- !!! emergency just for singeleton app
